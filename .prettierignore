@@ -1,0 +1,9 @@
+dist
+node_modules
+package-lock.json
+src/components/ui
+*.md
+src/index.css
+.claude/skills/impeccable
+.claude/agents
+.impeccable
