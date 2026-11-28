@@ -1,18 +1,41 @@
-import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
+import { ShoppingCart, Trash2 } from 'lucide-react'
+import { useEffect } from 'react'
 import { generatePath, Link } from 'react-router'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { CART_MESSAGES } from '@/constants/messages'
 import { ROUTES } from '@/constants/routes'
 import { formatPrice } from '@/lib/format'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
-import type { CartItem } from '../cart'
-import { clearCart, removeFromCart, selectCartCount, selectCartItems, selectCartTotal, setQuantity } from '../cartSlice'
+import { type CartItem, getStockNotice } from '../cart'
+import { clearCart, refreshCart, removeFromCart, selectCartCount, selectCartItems, selectCartTotal } from '../cartSlice'
+import { QuantityStepper } from './QuantityStepper'
 
 export function CartView() {
   const dispatch = useAppDispatch()
   const items = useAppSelector(selectCartItems)
   const count = useAppSelector(selectCartCount)
   const total = useAppSelector(selectCartTotal)
+
+  useEffect(() => {
+    const refresh = () =>
+      dispatch(refreshCart())
+        .unwrap()
+        .then((updates) => {
+          for (const update of updates) {
+            const notice = getStockNotice(update)
+            // One toast per id: the check runs again on focus (and twice in development, StrictMode).
+            if (notice) toast.warning(notice, { id: update.id })
+          }
+        })
+        .catch((message: string) => toast.error(CART_MESSAGES.checkFailed(message), { id: 'cart-check' }))
+
+    void refresh()
+    // The stock may change in another tab (e.g. Admin), so check again whenever you come back to this one.
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [dispatch])
 
   if (items.length === 0) {
     return (
@@ -69,7 +92,6 @@ type CartRowProps = Readonly<{ item: CartItem }>
 
 function CartRow({ item }: CartRowProps) {
   const dispatch = useAppDispatch()
-  const changeQuantity = (quantity: number) => dispatch(setQuantity({ id: item.id, quantity }))
 
   return (
     <div className="flex gap-4 py-4 first:pt-0 last:pb-0">
@@ -88,27 +110,7 @@ function CartRow({ item }: CartRowProps) {
         <span className="text-sm text-muted-foreground">{formatPrice(item.price)} each</span>
 
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={`One less ${item.title}`}
-              disabled={item.quantity <= 1}
-              onClick={() => changeQuantity(item.quantity - 1)}
-            >
-              <Minus />
-            </Button>
-            <span className="w-8 text-center tabular-nums">{item.quantity}</span>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={`One more ${item.title}`}
-              disabled={item.quantity >= item.stock}
-              onClick={() => changeQuantity(item.quantity + 1)}
-            >
-              <Plus />
-            </Button>
-          </div>
+          <QuantityStepper item={item} />
 
           <Button variant="ghost" size="sm" onClick={() => dispatch(removeFromCart(item.id))}>
             <Trash2 data-icon="inline-start" />

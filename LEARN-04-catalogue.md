@@ -178,7 +178,7 @@ The server returns one "page" at a time: `GET /api/products?limit=20&skip=40` �
 ```ts
 useInfiniteQuery({
   queryKey: QUERY_KEYS.products.list,
-  queryFn: ({ pageParam, signal }) => getProducts({ skip: pageParam, limit: PAGE_SIZE }, signal),
+  queryFn: ({ pageParam, signal }) => getProducts({ skip: pageParam, limit: PRODUCTS_PAGE_SIZE }, signal),
   initialPageParam: 0,
   getNextPageParam: (lastPage) => {
     const nextSkip = lastPage.skip + lastPage.limit
@@ -210,6 +210,9 @@ The UI flattens the pages into one list: `data.pages.flatMap((page) => page.prod
 (`flatMap` = `map`, then join the inner arrays into one array.)
 
 ### 12. `IntersectionObserver`: "is this element on screen?"
+
+> Since step 10a the catalogue is virtualised and asks the virtualizer instead (LEARN-11, part 20). The
+> observer is still the tool for lists that aren't virtualised.
 
 A browser API that calls you back when an element enters or leaves the visible area. We put an empty-looking
 `<div>` (the **sentinel**) after the last card and watch it:
@@ -301,9 +304,12 @@ id** from the data. The index is OK only for lists that never reorder (the skele
 
 ### 17. Small things in `ProductList.tsx`
 
-- **`const PRICE = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })`**: formats `9.5` as
-  `$9.50`. Created once, outside the component (creating a formatter is relatively slow).
-- **`const GRID = '…'`**: the same class string is used by the skeleton grid and the real grid.
+- **`PRICE_FORMAT = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })`**: formats `9.5` as
+  `$9.50`. Created once, outside any component (creating a formatter is relatively slow). It lives in
+  `src/constants/format.ts`; `formatPrice()` in `lib/format.ts` uses it.
+- **`PRODUCT_GRID = '…'`** (in `src/constants/products.ts`): the same class string is used by the skeleton grid and
+  the real grid.
+- Since step 10 every named constant lives in `src/constants/` (CLAUDE.md), so `PRODUCTS_PAGE_SIZE` is there too.
 - **`<img loading="lazy">`**: the browser downloads an image only when it's about to scroll into view.
 - **`aspect-square object-contain`**: a square box; the image fits inside without being stretched.
 - **Props type**: `type ProductCardProps = Readonly<{ product: Product }>`: `Readonly` = the component may not
@@ -326,5 +332,5 @@ id** from the data. The index is OK only for lists that never reorder (the skele
   moves up one place, and `skip=40` now starts one item later → you miss one. If one is **added** at the start,
   you'd see one twice (and React warns about duplicate keys). **Cursor paging** ("give me 20 after id 57") avoids
   this. Fine for learning; good to know.
-- **Thousands of cards** in the DOM get slow. **Virtualisation** (step 10) renders only the visible rows.
+- **Thousands of cards** in the DOM get slow. **Virtualisation** (step 10a, LEARN-11) renders only the visible rows.
 - **`refetch()` on an infinite query refetches every loaded page**, one by one, to keep them consistent.

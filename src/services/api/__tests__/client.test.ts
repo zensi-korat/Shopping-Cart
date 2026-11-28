@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { ApiError, INVALID_RESPONSE_MESSAGE, UNREACHABLE_MESSAGE } from '../ApiError'
+import { INVALID_RESPONSE_MESSAGE, UNREACHABLE_MESSAGE } from '@/constants/messages'
+import { ApiError } from '../ApiError'
 import { api, http } from '../axiosClient'
 
 function mockFetch(response: Response | Error) {

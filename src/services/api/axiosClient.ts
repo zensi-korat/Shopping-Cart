@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { z } from 'zod'
-import { ApiError, INVALID_RESPONSE_MESSAGE, UNREACHABLE_MESSAGE, type ApiOptions } from './ApiError'
+import { INVALID_RESPONSE_MESSAGE, UNREACHABLE_MESSAGE } from '@/constants/messages'
+import { ApiError, type ApiOptions } from './ApiError'
 
 // No baseURL: the browser calls /api/... on Vite, and the Vite proxy forwards it to Express.
 export const http = axios.create({

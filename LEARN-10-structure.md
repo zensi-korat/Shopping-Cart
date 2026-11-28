@@ -39,7 +39,7 @@ catalogue, and the edit form loads one product with `useProduct(id)`. Both roles
 hooks, so they live in `shared`. Each role imports them from there.
 
 Every module has the same inside: `api/`, `components/`, `hooks/`, one `<module>.ts` for helpers, `__tests__/`.
-Modules only get the folders they need (shop/products has only `components/`).
+Modules only get the folders they need (shop/products started with only `components/`).
 
 ### Renamed files
 

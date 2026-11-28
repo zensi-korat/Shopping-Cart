@@ -1,4 +1,6 @@
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { CircleAlert, Loader2, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { generatePath, Link } from 'react-router'
 import { toast } from 'sonner'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -16,6 +18,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ADMIN_PRODUCT_ROW_HEIGHT } from '@/constants/products'
 import { ROUTES } from '@/constants/routes'
 import type { Product } from '@/features/shared/products/api/productsSchema'
 import { useProducts } from '@/features/shared/products/hooks/useProducts'
@@ -25,7 +28,30 @@ import { useDeleteProduct } from '../hooks/useDeleteProduct'
 import { useUpdateStock } from '../hooks/useUpdateStock'
 
 export function AdminProductTable() {
-  const { data, error, isPending, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useProducts()
+  const { data, error, isPending, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } =
+    useProducts()
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  const products = data?.pages.flatMap((page) => page.products) ?? []
+
+  // The warning is about the React Compiler, which this project doesn't use.
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: products.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ADMIN_PRODUCT_ROW_HEIGHT,
+    overscan: 5,
+  })
+
+  const virtualRows = virtualizer.getVirtualItems()
+  const lastRowIndex = virtualRows.at(-1)?.index ?? -1
+
+  useEffect(() => {
+    // Load once the last loaded row is drawn. Not while a page is loading, and not after a failed page
+    // (it would retry in a loop).
+    if (lastRowIndex < products.length - 1 || !hasNextPage || isFetchingNextPage || isFetchNextPageError) return
+    void fetchNextPage()
+  }, [lastRowIndex, products.length, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
 
   if (!isPending && !data) {
     return (
@@ -42,13 +68,18 @@ export function AdminProductTable() {
     )
   }
 
-  const products = data?.pages.flatMap((page) => page.products) ?? []
+  const paddingTop = virtualRows[0]?.start ?? 0
+  const paddingBottom = virtualizer.getTotalSize() - (virtualRows.at(-1)?.end ?? 0)
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl border">
+      {/* shadcn's Table has its own overflow wrapper; turning it off lets the header stick to this box. */}
+      <div
+        ref={scrollRef}
+        className="max-h-[70vh] overflow-auto rounded-xl border *:data-[slot=table-container]:overflow-visible"
+      >
         <Table>
-          <TableHeader>
+          <TableHeader className="sticky top-0 z-10 bg-background">
             <TableRow>
               <TableHead>Product</TableHead>
               <TableHead className="text-right">Price</TableHead>
@@ -74,25 +105,52 @@ export function AdminProductTable() {
                 </TableCell>
               </TableRow>
             )}
-            {products.map((product) => (
-              <ProductRow key={product.id} product={product} />
-            ))}
+            {/* Spacer rows: a <tr> can't be moved with translateY without breaking the table's columns. */}
+            {paddingTop > 0 && (
+              <tr>
+                <td colSpan={4} style={{ height: paddingTop }} />
+              </tr>
+            )}
+            {virtualRows.map((virtualRow) => {
+              const product = products[virtualRow.index]
+              return <ProductRow key={product.id} product={product} />
+            })}
+            {paddingBottom > 0 && (
+              <tr>
+                <td colSpan={4} style={{ height: paddingBottom }} />
+              </tr>
+            )}
           </TableBody>
         </Table>
+
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-center gap-3 py-3 text-center text-sm text-muted-foreground"
+        >
+          {isFetchingNextPage && (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              Loading more products…
+            </>
+          )}
+          {isFetchNextPageError && (
+            <>
+              <span>
+                <span className="font-medium text-foreground">Couldn't load more products.</span>{' '}
+                {getErrorMessage(error)}
+              </span>
+              <Button variant="outline" size="sm" onClick={() => void fetchNextPage()}>
+                Retry
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {data && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            Showing {products.length} of {data.pages[0].total}
-          </span>
-          {hasNextPage && (
-            <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-              {isFetchingNextPage && <Loader2 data-icon="inline-start" className="animate-spin" />}
-              Load more
-            </Button>
-          )}
-        </div>
+        <p className="text-sm text-muted-foreground">
+          Showing {products.length} of {data.pages[0].total}
+        </p>
       )}
     </div>
   )

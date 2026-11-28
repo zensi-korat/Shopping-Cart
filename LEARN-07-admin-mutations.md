@@ -205,7 +205,8 @@ buttons close it; the action also runs `remove`.
 ## 10. Other things in this step
 
 - **"Load more" button** instead of infinite scroll: the **same** `useProducts` hook, just triggered by a click.
-  Tables are often better with a button (the footer stays reachable).
+  Tables are often better with a button (the footer stays reachable). Since step 10a (LEARN-11, part 20) the
+  table scrolls inside its own box and loads the next page by itself, so the footer stays reachable anyway.
 - **`useNavigate()`**: navigating from code, after a successful save: `navigate(ROUTES.admin.products)`.
 - **`end={item.to === ROUTES.home}`**: now only "Products" needs `end`; "Admin" stays highlighted on
   `/admin/products/new` and `/admin/products/5/edit`.
