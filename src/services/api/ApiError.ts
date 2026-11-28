@@ -21,6 +21,3 @@ export type ApiOptions<T = unknown> = {
   signal?: AbortSignal
   schema?: z.ZodType<T>
 }
-
-export const UNREACHABLE_MESSAGE = "Can't reach the server. Is `npm run server` running?"
-export const INVALID_RESPONSE_MESSAGE = 'The server sent data in an unexpected format.'

@@ -6,5 +6,5 @@ export function ProductPage() {
   const { id } = useParams()
 
   // The URL gives a string; the cache key (and the card's prefetch) use a number.
-  return <ProductDetails id={Number(id)} actions={(product) => <AddToCartButton product={product} />} />
+  return <ProductDetails id={Number(id)} actions={(product) => <AddToCartButton product={product} size="lg" />} />
 }

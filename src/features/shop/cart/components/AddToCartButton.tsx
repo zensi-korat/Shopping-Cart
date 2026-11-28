@@ -1,36 +1,51 @@
-import { ShoppingCart } from 'lucide-react'
+import { ArrowRight, ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ROUTES } from '@/constants/routes'
+import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import type { CartItem } from '../cart'
 import { addToCart, selectCartItems } from '../cartSlice'
+import { QuantityStepper } from './QuantityStepper'
 
-type AddToCartButtonProps = Readonly<{ product: Omit<CartItem, 'quantity'> }>
+type AddToCartButtonProps = Readonly<{
+  product: Omit<CartItem, 'quantity'>
+  // 'lg' is the product page: bigger, with a "View cart" link once the item is in the cart.
+  size?: 'default' | 'lg'
+}>
 
-export function AddToCartButton({ product }: AddToCartButtonProps) {
+export function AddToCartButton({ product, size = 'default' }: AddToCartButtonProps) {
   const dispatch = useAppDispatch()
-  const inCart = useAppSelector((state) => selectCartItems(state).find((item) => item.id === product.id)?.quantity ?? 0)
+  const item = useAppSelector((state) => selectCartItems(state).find((cartItem) => cartItem.id === product.id))
+  const large = size === 'lg'
 
-  let label = 'Add to cart'
-  if (product.stock === 0) label = 'Out of stock'
-  else if (inCart >= product.stock) label = 'All stock is in your cart'
-
-  return (
-    <div className="flex flex-wrap items-center gap-3">
+  if (!item) {
+    return (
       <Button
         size="lg"
-        className="h-11 px-5"
-        disabled={inCart >= product.stock}
+        className={cn(large ? 'h-11 self-start px-5' : 'w-full')}
+        disabled={product.stock === 0}
         onClick={() => dispatch(addToCart(product))}
       >
         <ShoppingCart data-icon="inline-start" />
-        {label}
+        {product.stock === 0 ? 'Out of stock' : 'Add to cart'}
       </Button>
-      {inCart > 0 && (
-        <Link to={ROUTES.cart} className="text-sm text-muted-foreground underline underline-offset-4">
-          {inCart} in your cart
+    )
+  }
+
+  if (!large) return <QuantityStepper item={item} removeAtOne />
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <QuantityStepper item={item} size="lg" removeAtOne className="w-40" />
+      <Button variant="outline" size="lg" asChild className="h-11 px-5">
+        <Link to={ROUTES.cart}>
+          View cart
+          <ArrowRight data-icon="inline-end" />
         </Link>
+      </Button>
+      {item.quantity >= item.stock && (
+        <p className="basis-full text-sm text-muted-foreground">That's all we have in stock.</p>
       )}
     </div>
   )

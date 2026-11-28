@@ -1,4 +1,5 @@
 import { env } from '@/config/env'
+import { AddToCartButton } from '@/features/shop/cart/components/AddToCartButton'
 import { ProductList } from '@/features/shop/products/components/ProductList'
 
 export function HomePage() {
@@ -15,7 +16,7 @@ export function HomePage() {
         <h2 id="all-products" className="text-2xl font-semibold tracking-tight">
           All products
         </h2>
-        <ProductList />
+        <ProductList actions={(product) => <AddToCartButton product={product} />} />
       </section>
     </>
   )

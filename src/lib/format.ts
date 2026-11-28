@@ -1,7 +1,7 @@
-const PRICE = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+import { PRICE_FORMAT } from '@/constants/format'
 
 export function formatPrice(price: number) {
-  return PRICE.format(price)
+  return PRICE_FORMAT.format(price)
 }
 
 // DummyJSON categories are slugs: 'womens-watches' → 'Womens watches'.

@@ -1,17 +1,21 @@
-import { ShoppingBasket, ShoppingCart } from 'lucide-react'
-import { useEffect } from 'react'
+import { Loader2, Moon, ShoppingBasket, ShoppingCart, Sun } from 'lucide-react'
+import { Suspense, useEffect } from 'react'
+import { ErrorBoundary } from 'react-error-boundary'
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
+import { PageError } from '@/components/page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { env } from '@/config/env'
 import { ROUTES } from '@/constants/routes'
 import { selectCartCount } from '@/features/shop/cart/cartSlice'
+import { useTheme } from '@/lib/theme'
 import { useAppSelector } from '@/store/hooks'
 
 export function ShopLayout() {
   const { pathname } = useLocation()
   const navigationType = useNavigationType()
   const cartCount = useAppSelector(selectCartCount)
+  const { theme, toggleTheme } = useTheme()
 
   // A new page starts at the top. Back/forward ('POP') keeps the browser's own scroll position.
   useEffect(() => {
@@ -38,6 +42,11 @@ export function ShopLayout() {
               </NavLink>
             </Button>
 
+            {/* Also in the header: the catalogue scrolls forever, so the footer link is hard to reach. */}
+            <Button variant="ghost" asChild className="h-10 px-3 aria-[current=page]:bg-accent">
+              <NavLink to={ROUTES.admin.products}>Admin</NavLink>
+            </Button>
+
             <Button variant="outline" asChild className="relative h-10 px-3 aria-[current=page]:bg-accent">
               <NavLink to={ROUTES.cart} aria-label={`Cart, ${cartCount} items`}>
                 <ShoppingCart data-icon="inline-start" />
@@ -48,11 +57,34 @@ export function ShopLayout() {
               </NavLink>
             </Button>
           </nav>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10"
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? <Sun /> : <Moon />}
+          </Button>
         </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8">
-        <Outlet />
+        {/* A page that crashes while drawing shows PageError; header and footer keep working. Opening another
+            page clears it. */}
+        <ErrorBoundary FallbackComponent={PageError} resetKeys={[pathname]}>
+          <Suspense
+            fallback={
+              <div role="status" className="flex justify-center py-16 text-muted-foreground">
+                <Loader2 className="size-6 animate-spin" />
+                <span className="sr-only">Loading page…</span>
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       <footer className="border-t bg-secondary text-secondary-foreground">

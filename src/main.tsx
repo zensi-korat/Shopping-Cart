@@ -6,6 +6,7 @@ import { Provider } from 'react-redux'
 import { BrowserRouter } from 'react-router'
 import './index.css'
 import App from './App.tsx'
+import { ThemeProvider } from './components/theme-provider.tsx'
 import { queryClient } from './lib/queryClient.ts'
 import { store } from './store/store.ts'
 
@@ -14,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <App />
+          <ThemeProvider>
+            <App />
+          </ThemeProvider>
         </BrowserRouter>
         <ReactQueryDevtools buttonPosition="bottom-right" />
       </QueryClientProvider>

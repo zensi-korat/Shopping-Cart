@@ -1,13 +1,22 @@
+import { lazy } from 'react'
 import { Route, Routes } from 'react-router'
 import { ROUTES } from '@/constants/routes'
 import { ShopLayout } from '@/layouts/ShopLayout'
-import { AdminEditProductPage } from '@/pages/admin/AdminEditProductPage'
-import { AdminNewProductPage } from '@/pages/admin/AdminNewProductPage'
-import { AdminProductsPage } from '@/pages/admin/AdminProductsPage'
-import { CartPage } from '@/pages/CartPage'
 import { HomePage } from '@/pages/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { ProductPage } from '@/pages/ProductPage'
+
+// Loaded only when first opened. lazy() needs a default export; our pages use named ones.
+const ProductPage = lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })))
+const CartPage = lazy(() => import('@/pages/CartPage').then((m) => ({ default: m.CartPage })))
+const AdminProductsPage = lazy(() =>
+  import('@/pages/admin/AdminProductsPage').then((m) => ({ default: m.AdminProductsPage })),
+)
+const AdminNewProductPage = lazy(() =>
+  import('@/pages/admin/AdminNewProductPage').then((m) => ({ default: m.AdminNewProductPage })),
+)
+const AdminEditProductPage = lazy(() =>
+  import('@/pages/admin/AdminEditProductPage').then((m) => ({ default: m.AdminEditProductPage })),
+)
 
 export function AppRoutes() {
   return (

@@ -57,7 +57,8 @@ src/
   layouts/                 ShopLayout (header, footer)
   services/api/            the axios client: api(), ApiError, getErrorMessage; import from '@/services/api'
   store/                   Redux store.ts + typed hooks
-  constants/               routes.ts (ROUTES) and queryKeys.ts (QUERY_KEYS)
+  constants/               EVERY named constant: routes.ts (ROUTES), queryKeys.ts (QUERY_KEYS), storageKeys.ts,
+                           products.ts (page size, grid, row height), format.ts (PRICE_FORMAT), messages.ts
   config/env.ts            the ONE place env variables are read (`env.appName`); names listed in .env.example
   lib/                     shared helpers (utils.ts has cn, format.ts, queryClient.ts)
 ```
@@ -94,8 +95,9 @@ Every module has the same inside:
 - One component → `useState`. Page, filters → URL. Form input → TanStack Form. Theme → Context.
 - Redux: `createSlice`, typed `useAppSelector` / `useAppDispatch`, derived values as selectors,
   side effects (e.g. saving the cart) in the listener middleware, not in components.
-- Query keys only in `@/constants/queryKeys`; page paths only in `@/constants/routes`.
-- Infinite lists: `useInfiniteQuery` + `IntersectionObserver` on a sentinel element.
+- **Every named constant lives in `src/constants/`** (the server's in `server/constants.ts`), whatever it is: keys,
+  paths, sizes, class strings, messages, formatters. No file defines its own. Query keys in `queryKeys.ts`, page paths
+  in `routes.ts`, `localStorage` keys in `storageKeys.ts`; others in a file named after their topic.
 - Mutations invalidate the affected keys in `onSettled`.
 
 ## Zod and forms
@@ -114,7 +116,7 @@ Every module has the same inside:
 
 ## React and TypeScript style
 
-- Props: `type XProps = Readonly<{ … }>`. Static config goes outside components.
+- Props: `type XProps = Readonly<{ … }>`. Static config goes in `@/constants` (see State).
 - No `any`; use `unknown` and narrow it.
 - Pure functions get Vitest tests next to them in `__tests__/`.
 - Prettier (no semicolons, single quotes, width 120), oxlint clean.

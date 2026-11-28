@@ -3,17 +3,19 @@ import type { CartState } from '../cart'
 import {
   addToCart,
   cartSlice,
+  changeQuantity,
   clearCart,
+  refreshCart,
   removeFromCart,
   selectCartCount,
   selectCartTotal,
-  setQuantity,
+  selectIsUpdating,
 } from '../cartSlice'
 
 const reducer = cartSlice.reducer
 const mug = { id: 1, title: 'Mug', price: 10, thumbnail: 'mug.png', stock: 3 }
 const pen = { id: 2, title: 'Pen', price: 2.5, thumbnail: 'pen.png', stock: 10 }
-const empty: CartState = { items: [] }
+const empty: CartState = { items: [], pendingIds: [] }
 
 describe('cartSlice', () => {
   it('adds a new product with quantity 1', () => {
@@ -43,10 +45,31 @@ describe('cartSlice', () => {
     expect(state.items).toEqual([])
   })
 
-  it('keeps a set quantity between 1 and the stock', () => {
+  it('marks an item as updating while the server is asked', () => {
     const start = reducer(empty, addToCart(mug))
-    expect(reducer(start, setQuantity({ id: 1, quantity: 99 })).items[0].quantity).toBe(3)
-    expect(reducer(start, setQuantity({ id: 1, quantity: 0 })).items[0].quantity).toBe(1)
+    const waiting = reducer(start, changeQuantity.pending('request-1', { id: 1, quantity: 2 }))
+    expect(selectIsUpdating({ cart: waiting }, 1)).toBe(true)
+    const failed = reducer(waiting, changeQuantity.rejected(null, 'request-1', { id: 1, quantity: 2 }))
+    expect(selectIsUpdating({ cart: failed }, 1)).toBe(false)
+    expect(failed.items[0].quantity).toBe(1)
+  })
+
+  it('keeps a changed quantity between 1 and the stock from the server', () => {
+    const start = reducer(empty, addToCart(mug))
+    const set = (quantity: number, stock: number) =>
+      reducer(start, changeQuantity.fulfilled({ id: 1, quantity, stock }, 'request-1', { id: 1, quantity })).items[0]
+    expect(set(2, 3)).toMatchObject({ quantity: 2, stock: 3 })
+    expect(set(3, 2)).toMatchObject({ quantity: 2, stock: 2 })
+    expect(set(0, 3).quantity).toBe(1)
+  })
+
+  it('removes an item the server says is sold out', () => {
+    const start = reducer(empty, addToCart(mug))
+    const state = reducer(
+      start,
+      changeQuantity.fulfilled({ id: 1, quantity: 2, stock: 0 }, 'request-1', { id: 1, quantity: 2 }),
+    )
+    expect(state.items).toEqual([])
   })
 
   it('removes one product and can clear the cart', () => {
@@ -59,6 +82,16 @@ describe('cartSlice', () => {
     const next = reducer(empty, addToCart(mug))
     expect(empty.items).toEqual([])
     expect(next).not.toBe(empty)
+  })
+
+  it('applies fresh stock to every item when the cart is refreshed', () => {
+    const start = reducer(reducer(reducer(empty, addToCart(mug)), addToCart(mug)), addToCart(pen))
+    const stocks = [
+      { id: 1, title: 'Mug', quantity: 2, stock: 1 },
+      { id: 2, title: 'Pen', quantity: 1, stock: 0 },
+    ]
+    const state = reducer(start, refreshCart.fulfilled(stocks, 'request-1'))
+    expect(state.items).toEqual([{ ...mug, stock: 1, quantity: 1 }])
   })
 
   it('counts items and adds up the total', () => {

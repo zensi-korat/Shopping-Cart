@@ -1,7 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
-
-const PORT = 3001
+import { PORT } from './constants.ts'
 
 const productSchema = z.object({
   id: z.number(),
