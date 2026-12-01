@@ -1,14 +1,13 @@
-import { ShoppingCart, Trash2 } from 'lucide-react'
+import { ArrowRight, ShoppingCart, Trash2 } from 'lucide-react'
 import { useEffect } from 'react'
 import { generatePath, Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { CART_MESSAGES } from '@/constants/messages'
 import { ROUTES } from '@/constants/routes'
 import { formatPrice } from '@/lib/format'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
-import { type CartItem, getStockNotice } from '../cart'
+import type { CartItem } from '../cart'
 import { clearCart, refreshCart, removeFromCart, selectCartCount, selectCartItems, selectCartTotal } from '../cartSlice'
 import { QuantityStepper } from './QuantityStepper'
 
@@ -23,13 +22,10 @@ export function CartView() {
       dispatch(refreshCart())
         .unwrap()
         .then((updates) => {
-          for (const update of updates) {
-            const notice = getStockNotice(update)
-            // One toast per id: the check runs again on focus (and twice in development, StrictMode).
-            if (notice) toast.warning(notice, { id: update.id })
-          }
+          // One toast per id: the check runs again on focus (and twice in development, StrictMode).
+          for (const { id, message } of updates) if (message) toast.warning(message, { id })
         })
-        .catch((message: string) => toast.error(CART_MESSAGES.checkFailed(message), { id: 'cart-check' }))
+        .catch((message: string) => toast.error(message, { id: 'cart-check' }))
 
     void refresh()
     // The stock may change in another tab (e.g. Admin), so check again whenever you come back to this one.
@@ -78,7 +74,13 @@ export function CartView() {
             <span className="tabular-nums">{formatPrice(total)}</span>
           </div>
         </CardContent>
-        <CardFooter>
+        <CardFooter className="flex-col gap-2">
+          <Button asChild size="lg" className="w-full">
+            <Link to={ROUTES.checkout}>
+              Checkout
+              <ArrowRight data-icon="inline-end" />
+            </Link>
+          </Button>
           <Button variant="ghost" className="w-full" onClick={() => dispatch(clearCart())}>
             Clear cart
           </Button>

@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { CART_MESSAGES } from '@/constants/messages'
 import { STORAGE_KEYS } from '@/constants/storageKeys'
 
 const cartItemSchema = z.object({
@@ -31,13 +30,4 @@ export function saveCart(cart: CartState) {
   } catch {
     // Storage full or blocked (private mode): the cart still works, it just won't survive a refresh.
   }
-}
-
-type StockCheck = { title: string; quantity: number; stock: number }
-
-// What to tell the shopper once the server's stock is applied; null when nothing was taken away.
-export function getStockNotice({ title, quantity, stock }: StockCheck) {
-  if (stock === 0) return CART_MESSAGES.removed(title)
-  if (quantity > stock) return CART_MESSAGES.lowered(title, stock)
-  return null
 }

@@ -3,6 +3,9 @@ export const ROUTES = {
   home: '/',
   product: '/products/:id',
   cart: '/cart',
+  checkout: '/checkout',
+  // Stripe sends the shopper here after paying (server/index.ts builds the full URL).
+  checkoutSuccess: '/checkout/success',
   admin: {
     products: '/admin/products',
     newProduct: '/admin/products/new',

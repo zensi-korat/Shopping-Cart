@@ -1,5 +1,8 @@
 # LEARN 17: a thunk asks the server before + and −
 
+> **Read part 4 for the current code.** Parts 1–3 show how it grew: the browser first asked for each product and wrote
+> the messages itself. Now the server decides and writes every message (`POST /api/cart/check`).
+
 What changed: clicking **+** or **−** on a quantity counter now **asks the server** how many are really in stock
 before changing the number. While it waits, a small spinner replaces the number. If the server can't be reached, a
 toast shows its message.
@@ -496,3 +499,133 @@ and only the Apple is left with stock 12.
 
 Not errors from this change: those are TanStack Query requests that were **cancelled** on purpose (the admin
 stock buttons call `cancelQueries` before an optimistic update, LEARN-07). DevTools shows cancelled requests in red.
+
+---
+
+## 14. Part 4: the server decides, and writes every message
+
+**The rule:** messages come from the **server**, not the browser. Part 3 had the browser write them
+(`CART_MESSAGES`, `getStockNotice`). That's gone. The project already worked this way for errors ("show the server's
+own error messages"), and the checkout route already wrote its own *"Only 3 of … left"*.
+
+### The new route (`server/index.ts`)
+
+```ts
+// The cart's own copy of each item. The title is only for the message: a deleted product has no title here any more.
+const cartCheckInputSchema = z.object({
+  items: z.array(z.object({ id: z.number().int(), title: z.string(), quantity: z.number().int().positive() })),
+})
+
+// The cart keeps an old copy of each product's stock, so it asks here what each item may have now, and why.
+// quantity 0 = the item must leave the cart. message is set only when something changed.
+app.post('/api/cart/check', (req, res) => {
+  const result = cartCheckInputSchema.safeParse(req.body)
+  if (!result.success) return res.status(400).json({ message: z.prettifyError(result.error) })
+
+  const items = result.data.items.map(({ id, title, quantity }) => {
+    const product = products.find((item) => item.id === id)
+    if (!product) {
+      return { id, quantity: 0, stock: 0, message: `"${title}" is no longer available and was removed from your cart.` }
+    }
+    if (product.stock === 0) {
+      return { id, quantity: 0, stock: 0, message: `"${product.title}" is sold out and was removed from your cart.` }
+    }
+    if (quantity > product.stock) {
+      const message = `Only ${product.stock} of "${product.title}" left, so your cart now has ${product.stock}.`
+      return { id, quantity: product.stock, stock: product.stock, message }
+    }
+    return { id, quantity, stock: product.stock, message: null }
+  })
+  res.json({ items })
+})
+```
+
+The browser sends `{ items: [{ id, title, quantity }, …] }`. For each item the server answers:
+
+| Case | `quantity` | `message` |
+|---|---|---|
+| product deleted | `0` (leave the cart) | *"… is no longer available and was removed from your cart."* |
+| stock is 0 | `0` | *"… is sold out and was removed from your cart."* |
+| asked for more than the stock | the stock | *"Only 8 of "Apple" left, so your cart now has 8."* |
+| fine | as asked | `null` (nothing to say) |
+
+- **Why `POST`** when it only reads? It sends a **list** in the body. A `GET` has no body.
+- **Why send the title?** A deleted product isn't in the server's array any more, so the server can't know its name.
+  The title is only used in that message, never for prices or stock.
+- **One request for the whole cart** (part 2 sent one per item). "Deleted" is a normal answer here, not an error, so
+  one missing product can't break the rest any more (part 3's problem is gone by design).
+- Bad input gets Zod's message with `400`, like the other routes.
+
+Checked with `curl`: Apple ×3 → `message: null`; Apple ×500 → quantity 8 + "Only 8 of "Apple" left…"; an unknown id →
+quantity 0 + "… is no longer available…".
+
+### The browser side
+
+**`src/features/shop/cart/api/`**: the cart module now has its own API files (the module structure in CLAUDE.md):
+
+```ts
+// cartSchema.ts: the server's answer per item: quantity 0 = it leaves the cart; message is set only when something changed.
+export const cartCheckSchema = z.object({
+  items: z.array(z.object({ id: z.number(), quantity: z.number().int().min(0), stock: z.number(), message: z.string().nullable() })),
+})
+
+// cartApi.ts
+export function checkCart(items: CartCheckInput[]) {
+  return api('/api/cart/check', { method: 'POST', body: { items }, schema: cartCheckSchema })
+}
+```
+
+**The thunks** just call `checkCart` and return the server's answer:
+
+```ts
+// changeQuantity: one item
+const { items } = await checkCart([item])     // item = { id, title, quantity }
+return items[0]
+
+// refreshCart: the whole cart (nothing to ask when it's empty)
+if (items.length === 0) return []
+const result = await checkCart(items.map(({ id, title, quantity }) => ({ id, title, quantity })))
+return result.items
+```
+
+**The reducer** no longer calculates anything. It applies the server's decision:
+
+```ts
+function applyCheck(state: CartState, { id, quantity, stock }: CartCheckItem) {
+  if (quantity === 0) {
+    state.items = state.items.filter((cartItem) => cartItem.id !== id)
+    return
+  }
+  const item = state.items.find((cartItem) => cartItem.id === id)
+  if (!item) return
+  item.quantity = quantity
+  item.stock = stock
+}
+```
+
+**The components** show the server's `message` as it is:
+
+```tsx
+// CartView.tsx
+for (const { id, message } of updates) if (message) toast.warning(message, { id })
+…
+.catch((message: string) => toast.error(message, { id: 'cart-check' }))
+
+// QuantityStepper.tsx
+.then(({ message }) => {
+  if (message) toast.warning(message, { id: item.id })
+})
+.catch((message: string) => toast.error(message, { id: item.id }))
+```
+
+Removed: `getStock`, `applyStock`, `getStockNotice` (and its test), `CART_MESSAGES`.
+
+### The one exception
+
+If the server is **off**, it can't send anything. Then `getErrorMessage` shows our own fallback, "Can't reach the
+server. Is `npm run server` running?" (`UNREACHABLE_MESSAGE`, LEARN-08). There's no way around that one.
+
+### Server first, browser second
+
+This is how real shops work: the browser only **shows** what the server decided. The server owns the stock, so it's
+the only one that can say how many you may have. Checkout (step 9) checks again before taking money.

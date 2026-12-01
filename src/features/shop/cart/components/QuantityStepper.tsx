@@ -1,10 +1,9 @@
 import { Loader2, Minus, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { CART_MESSAGES } from '@/constants/messages'
 import { cn } from '@/lib/utils'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
-import { type CartItem, getStockNotice } from '../cart'
+import type { CartItem } from '../cart'
 import { changeQuantity, removeFromCart, selectIsUpdating } from '../cartSlice'
 
 type QuantityStepperProps = Readonly<{
@@ -23,13 +22,12 @@ export function QuantityStepper({ item, size = 'default', removeAtOne = false, c
 
   // unwrap() turns a failed request into a rejected promise, so we can show the server's message.
   const changeTo = (quantity: number) =>
-    dispatch(changeQuantity({ id: item.id, quantity }))
+    dispatch(changeQuantity({ id: item.id, title: item.title, quantity }))
       .unwrap()
-      .then(({ stock }) => {
-        const notice = getStockNotice({ title: item.title, quantity, stock })
-        if (notice) toast.warning(notice, { id: item.id })
+      .then(({ message }) => {
+        if (message) toast.warning(message, { id: item.id })
       })
-      .catch((message: string) => toast.error(CART_MESSAGES.updateFailed(item.title, message), { id: item.id }))
+      .catch((message: string) => toast.error(message, { id: item.id }))
 
   return (
     <div role="group" aria-label={`Quantity of ${item.title}`} className={cn('flex items-center gap-1', className)}>

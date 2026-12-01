@@ -1,26 +1,18 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import { getProduct } from '@/features/shared/products/api/productsApi'
-import { ApiError, getErrorMessage } from '@/services/api'
+import { getErrorMessage } from '@/services/api'
+import { checkCart, type CartCheckInput } from './api/cartApi'
+import type { CartCheckItem } from './api/cartSchema'
 import type { CartItem, CartState } from './cart'
 
 const initialState: CartState = { items: [], pendingIds: [] }
 
-// A product deleted in Admin answers 404. For the cart that's the same as sold out: the item leaves the cart.
-async function getStock(id: number) {
-  try {
-    return (await getProduct(id)).stock
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return 0
-    throw error
-  }
-}
-
-// The stock saved in the cart may be old (an admin can change it), so the server is asked before every change.
+// The stock saved in the cart may be old (an admin can change it), so the server decides every change.
 export const changeQuantity = createAsyncThunk.withTypes<{ rejectValue: string }>()(
   'cart/changeQuantity',
-  async ({ id, quantity }: { id: number; quantity: number }, { rejectWithValue }) => {
+  async (item: CartCheckInput, { rejectWithValue }) => {
     try {
-      return { id, quantity, stock: await getStock(id) }
+      const { items } = await checkCart([item])
+      return items[0]
     } catch (error) {
       // An action may only carry plain data, not the ApiError itself, so we pass on its message.
       return rejectWithValue(getErrorMessage(error))
@@ -32,33 +24,28 @@ export const changeQuantity = createAsyncThunk.withTypes<{ rejectValue: string }
 export const refreshCart = createAsyncThunk.withTypes<{ state: { cart: CartState }; rejectValue: string }>()(
   'cart/refreshCart',
   async (_: void, { getState, rejectWithValue }) => {
+    const items = getState().cart.items
+    if (items.length === 0) return []
     try {
-      const items = getState().cart.items
-      const stocks = await Promise.all(items.map((item) => getStock(item.id)))
-      // The old quantity and title go along, so the page can tell the shopper what changed.
-      return items.map((item, index) => ({
-        id: item.id,
-        title: item.title,
-        quantity: item.quantity,
-        stock: stocks[index],
-      }))
+      const result = await checkCart(items.map(({ id, title, quantity }) => ({ id, title, quantity })))
+      return result.items
     } catch (error) {
       return rejectWithValue(getErrorMessage(error))
     }
   },
 )
 
-// The quantity never goes above the server's stock, and a sold-out item leaves the cart
-// (a quantity of 0 isn't valid, and loadCart would throw the whole saved cart away).
-function applyStock(state: CartState, id: number, stock: number, quantity?: number) {
-  const item = state.items.find((cartItem) => cartItem.id === id)
-  if (!item) return
-  if (stock === 0) {
+// The server has decided. Quantity 0 means the item leaves the cart (0 isn't a valid quantity, and loadCart would
+// throw the whole saved cart away).
+function applyCheck(state: CartState, { id, quantity, stock }: CartCheckItem) {
+  if (quantity === 0) {
     state.items = state.items.filter((cartItem) => cartItem.id !== id)
     return
   }
+  const item = state.items.find((cartItem) => cartItem.id === id)
+  if (!item) return
+  item.quantity = quantity
   item.stock = stock
-  item.quantity = Math.min(Math.max(quantity ?? item.quantity, 1), stock)
 }
 
 export const cartSlice = createSlice({
@@ -88,15 +75,14 @@ export const cartSlice = createSlice({
         state.pendingIds.push(action.meta.arg.id)
       })
       .addCase(changeQuantity.fulfilled, (state, action) => {
-        const { id, quantity, stock } = action.payload
-        state.pendingIds = state.pendingIds.filter((pendingId) => pendingId !== id)
-        applyStock(state, id, stock, quantity)
+        state.pendingIds = state.pendingIds.filter((pendingId) => pendingId !== action.payload.id)
+        applyCheck(state, action.payload)
       })
       .addCase(changeQuantity.rejected, (state, action) => {
         state.pendingIds = state.pendingIds.filter((pendingId) => pendingId !== action.meta.arg.id)
       })
       .addCase(refreshCart.fulfilled, (state, action) => {
-        for (const { id, stock } of action.payload) applyStock(state, id, stock)
+        for (const check of action.payload) applyCheck(state, check)
       })
   },
   selectors: {

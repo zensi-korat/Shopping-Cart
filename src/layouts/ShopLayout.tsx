@@ -17,7 +17,8 @@ export function ShopLayout() {
   const cartCount = useAppSelector(selectCartCount)
   const { theme, toggleTheme } = useTheme()
 
-  // A new page starts at the top. Back/forward ('POP') keeps the browser's own scroll position.
+  // A new page starts at the top. Back/forward ('POP') keeps the browser's own scroll position.'
+
   useEffect(() => {
     if (navigationType !== 'POP') window.scrollTo(0, 0)
   }, [pathname, navigationType])
