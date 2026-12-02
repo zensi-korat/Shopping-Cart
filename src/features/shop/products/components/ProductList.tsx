@@ -18,13 +18,15 @@ import { getErrorMessage } from '@/services/api'
 import { getColumns } from '../products'
 
 type ProductListProps = Readonly<{
+  // null = every product.
+  category: string | null
   // What the shopper can do with each product (the page passes the cart button).
   actions: (product: Product) => ReactNode
 }>
 
-export function ProductList({ actions }: ProductListProps) {
+export function ProductList({ category, actions }: ProductListProps) {
   const { data, error, isPending, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } =
-    useProducts()
+    useProducts(category)
   const listRef = useRef<HTMLDivElement>(null)
   const [columns, setColumns] = useState(() => getColumns(window.innerWidth))
 

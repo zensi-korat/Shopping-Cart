@@ -20,3 +20,8 @@ export const productsPageSchema = z.object({
 
 export type Product = z.infer<typeof productSchema>
 export type ProductsPage = z.infer<typeof productsPageSchema>
+
+// slug: e.g. 'home-decoration' (formatCategory() makes the label). Biggest category first.
+export const categoriesSchema = z.array(z.object({ slug: z.string(), count: z.number() }))
+
+export type Category = z.infer<typeof categoriesSchema>[number]

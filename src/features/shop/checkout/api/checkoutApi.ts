@@ -5,8 +5,12 @@ import { checkoutQuoteSchema, checkoutResponseSchema, checkoutSessionSchema } fr
 // Only ids and quantities: the server looks up the prices itself.
 export type CheckoutItem = { id: number; quantity: number }
 
-// What the quote and the payment both send.
-export type CheckoutOrder = { items: CheckoutItem[]; shippingMethod: (typeof SHIPPING_METHODS)[number] }
+// What the quote and the payment both send. promoCode '' = no code.
+export type CheckoutOrder = {
+  items: CheckoutItem[]
+  shippingMethod: (typeof SHIPPING_METHODS)[number]
+  promoCode: string
+}
 
 export function createCheckout(order: CheckoutOrder) {
   return api('/api/checkout', { method: 'POST', body: order, schema: checkoutResponseSchema })

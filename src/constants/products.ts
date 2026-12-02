@@ -7,3 +7,8 @@ export const PRODUCT_GRID = 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-
 
 // Every admin table row is the same height: 40px image + 16px cell padding + 1px border.
 export const ADMIN_PRODUCT_ROW_HEIGHT = 57
+
+// The catalogue's URL filter: /?category=beauty. No param = every product.
+export const CATEGORY_PARAM = 'category'
+// How many category chips show before "+N more" (the biggest categories come first).
+export const CATEGORY_CHIP_LIMIT = 10

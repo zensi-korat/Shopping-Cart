@@ -61,10 +61,17 @@ export const openApiDocument = {
             description: 'How many products to skip from the start. Default 0.',
             schema: { type: 'integer', default: 0 },
           },
+          {
+            name: 'category',
+            in: 'query',
+            description: 'Only products in this category (a slug from `GET /api/categories`). Leave out for all.',
+            schema: { type: 'string', example: 'beauty' },
+          },
         ],
         responses: {
           200: {
-            description: 'One page of products, and the total count so the app knows when to stop.',
+            description:
+              'One page of products, and the total count (of this category, if given) so the app knows when to stop.',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/ProductPage' } } },
           },
         },
@@ -83,6 +90,35 @@ export const openApiDocument = {
             content: { 'application/json': { schema: { $ref: '#/components/schemas/Product' } } },
           },
           400: invalidBody,
+        },
+      },
+    },
+    '/api/categories': {
+      get: {
+        tags: ['Products'],
+        summary: 'List the categories',
+        description:
+          "Every category that has at least one product, with how many it has. Biggest first, then A–Z. Used by the catalogue's chips.",
+        responses: {
+          200: {
+            description: 'Category slugs and their product counts.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: { slug: { type: 'string' }, count: { type: 'integer' } },
+                    required: ['slug', 'count'],
+                  },
+                },
+                example: [
+                  { slug: 'kitchen-accessories', count: 30 },
+                  { slug: 'groceries', count: 27 },
+                ],
+              },
+            },
+          },
         },
       },
     },
@@ -196,9 +232,14 @@ export const openApiDocument = {
         summary: 'Work out what the order costs',
         description: [
           "Prices the order from the **server's own** prices (never the browser's) and lists the shipping",
-          "options. Nothing is saved and Stripe isn't asked, so this works without a Stripe key.",
+          'options. Nothing is saved. Stripe is only asked when a `promoCode` is sent (codes live in the Stripe',
+          'Dashboard), so without a code this works without a Stripe key.',
           '',
-          'From **$300** of items, `standard` shipping becomes "Free shipping" ($0). `express` always costs extra.',
+          'From **$300** of items **after the discount**, `standard` shipping becomes "Free shipping" ($0).',
+          '`express` always costs extra.',
+          '',
+          "**A bad promo code doesn't fail the quote:** the bill comes back without a discount and `promoError` says",
+          'why, so the app can show it under the promo field.',
           '',
           "It only reads, but it's a POST because the cart goes in the body.",
         ].join('\n'),
@@ -207,7 +248,7 @@ export const openApiDocument = {
           content: {
             'application/json': {
               schema: { $ref: '#/components/schemas/CheckoutOrder' },
-              example: { items: [{ id: 1, quantity: 1 }], shippingMethod: 'express' },
+              example: { items: [{ id: 1, quantity: 1 }], shippingMethod: 'standard', promoCode: 'welcome10' },
             },
           },
         },
@@ -223,8 +264,11 @@ export const openApiDocument = {
                     { id: 'standard', name: 'Standard shipping', price: 4.99, days: [5, 7] },
                     { id: 'express', name: 'Express shipping', price: 14.99, days: [1, 2] },
                   ],
-                  shipping: { id: 'express', name: 'Express shipping', price: 14.99 },
-                  total: 24.98,
+                  shipping: { id: 'standard', name: 'Standard shipping', price: 4.99 },
+                  discount: 1,
+                  promoCode: 'WELCOME10',
+                  promoError: null,
+                  total: 13.98,
                 },
               },
             },
@@ -240,8 +284,9 @@ export const openApiDocument = {
         tags: ['Checkout'],
         summary: 'Start a payment (create a Stripe Checkout Session)',
         description: [
-          'Checks the cart again (like the quote) and creates a Stripe Checkout Session with the chosen shipping',
-          "option only. The app then sends the browser to the returned `url` (Stripe's payment page).",
+          'Checks the cart and the promo code again (like the quote) and creates a Stripe Checkout Session with the',
+          "chosen shipping option and the code's discount. Stripe's own promo field is off: the code is chosen in",
+          "the app. The app then sends the browser to the returned `url` (Stripe's payment page).",
           '',
           'After paying, Stripe sends the shopper to `/checkout/success?session_id=…`; cancelling goes back to `/cart`.',
           '',
@@ -270,7 +315,10 @@ export const openApiDocument = {
               },
             },
           },
-          400: errorResponse('Empty cart or an unknown shipping method.', '✖ Your cart is empty\n  → at items'),
+          400: errorResponse(
+            "Empty cart, an unknown shipping method, or a promo code that isn't valid (any more).",
+            "This promo code isn't valid or has expired",
+          ),
           404: errorResponse('A product was deleted.', 'A product in your cart is no longer available'),
           409: errorResponse('Not enough in stock.', 'Only 99 of "Essence Mascara Lash Princess" left'),
           500: errorResponse(
@@ -424,7 +472,12 @@ export const openApiDocument = {
             type: 'string',
             enum: ['standard', 'express'],
             default: 'standard',
-            description: 'From $300 of items, `standard` is free.',
+            description: 'From $300 of items (after the discount), `standard` is free.',
+          },
+          promoCode: {
+            type: 'string',
+            default: '',
+            description: "A promotion code from the Stripe Dashboard, any case (e.g. `welcome10`). '' = none.",
           },
         },
       },
@@ -447,7 +500,7 @@ export const openApiDocument = {
       },
       CheckoutQuote: {
         type: 'object',
-        required: ['subtotal', 'shippingOptions', 'shipping', 'total'],
+        required: ['subtotal', 'shippingOptions', 'shipping', 'discount', 'promoCode', 'promoError', 'total'],
         properties: {
           subtotal: { type: 'number', description: 'The items, before shipping.' },
           shippingOptions: { type: 'array', items: { $ref: '#/components/schemas/ShippingOption' } },
@@ -461,7 +514,17 @@ export const openApiDocument = {
               price: { type: 'number' },
             },
           },
-          total: { type: 'number', description: 'subtotal + shipping.' },
+          discount: { type: 'number', description: "The promo code's discount on the items. 0 = none." },
+          promoCode: {
+            type: ['string', 'null'],
+            description: 'The applied code as Stripe spells it (`WELCOME10`). null = none, or it failed.',
+          },
+          promoError: {
+            type: ['string', 'null'],
+            description: "Why the code wasn't applied. null = no code, or it worked.",
+            example: "This promo code isn't valid or has expired",
+          },
+          total: { type: 'number', description: 'subtotal − discount + shipping.' },
         },
       },
       CheckoutSession: {

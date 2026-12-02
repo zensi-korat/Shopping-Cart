@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { revalidateLogic, useForm, useStore } from '@tanstack/react-form'
 import { CreditCard, Loader2, ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router'
@@ -31,6 +32,7 @@ import { checkoutFormSchema } from '../api/checkoutSchema'
 import { EMPTY_CHECKOUT_FORM, formatShippingPrice } from '../checkout'
 import { useCheckoutQuote } from '../hooks/useCheckoutQuote'
 import { useCreateCheckout } from '../hooks/useCreateCheckout'
+import { PromoCodeField } from './PromoCodeField'
 import { SummaryRow } from './SummaryRow'
 
 // What the page passes in from the cart: enough to show each line. The server still looks up the real prices.
@@ -41,6 +43,8 @@ type CheckoutViewProps = Readonly<{ items: CheckoutLine[] }>
 export function CheckoutView({ items }: CheckoutViewProps) {
   const checkoutItems = items.map(({ id, quantity }) => ({ id, quantity }))
   const checkout = useCreateCheckout()
+  // The code the shopper applied ('' = none). Not a form field: it changes on Apply, not on every key.
+  const [promoCode, setPromoCode] = useState('')
   // After success the browser still needs a moment to leave for Stripe; a second click would start a second payment.
   const isBusy = checkout.isPending || checkout.isSuccess
 
@@ -49,17 +53,20 @@ export function CheckoutView({ items }: CheckoutViewProps) {
     // Check everything on submit, then re-check each change while the shopper fixes it.
     validationLogic: revalidateLogic(),
     validators: { onDynamic: checkoutFormSchema },
-    // The address isn't sent yet (part 6 of LEARN-20): only the items and the shipping choice go to Stripe.
+    // The address isn't sent yet (part 6 of LEARN-20). Only a code the server accepted is sent.
     onSubmit: ({ value }) =>
       checkout.mutate(
-        { items: checkoutItems, shippingMethod: value.shippingMethod },
+        { items: checkoutItems, shippingMethod: value.shippingMethod, promoCode: appliedCode ?? '' },
         { onError: (error) => toast.error(CHECKOUT_MESSAGES.failed(getErrorMessage(error))) },
       ),
   })
 
   // The quote needs the choice while the shopper is still filling in the form, not only on submit.
   const shippingMethod = useStore(form.store, (state) => state.values.shippingMethod)
-  const quote = useCheckoutQuote({ items: checkoutItems, shippingMethod })
+  const quote = useCheckoutQuote({ items: checkoutItems, shippingMethod, promoCode })
+  // Only from a fresh answer: while the next quote loads, the old one may still name a removed code.
+  const appliedCode = quote.isPlaceholderData ? null : (quote.data?.promoCode ?? null)
+  const promoError = quote.isPlaceholderData ? null : (quote.data?.promoError ?? null)
 
   if (items.length === 0) {
     return (
@@ -277,6 +284,12 @@ export function CheckoutView({ items }: CheckoutViewProps) {
             // Faded while a new quote loads, so the old numbers don't look final.
             <div className={cn('flex flex-col gap-2', quote.isPlaceholderData && 'opacity-50')}>
               <SummaryRow label="Subtotal" value={formatPrice(quote.data.subtotal)} />
+              {quote.data.discount > 0 && (
+                <SummaryRow
+                  label={`Discount (${quote.data.promoCode})`}
+                  value={`-${formatPrice(quote.data.discount)}`}
+                />
+              )}
               <SummaryRow label={quote.data.shipping.name} value={formatShippingPrice(quote.data.shipping.price)} />
               <div className="flex justify-between text-base font-semibold">
                 <span>Total</span>
@@ -284,7 +297,15 @@ export function CheckoutView({ items }: CheckoutViewProps) {
               </div>
             </div>
           )}
-          <p className="text-sm text-muted-foreground">Promo codes are added on the payment page.</p>
+          {quote.data && (
+            <PromoCodeField
+              appliedCode={appliedCode}
+              error={promoError}
+              isChecking={quote.isFetching}
+              onApply={setPromoCode}
+              onRemove={() => setPromoCode('')}
+            />
+          )}
         </CardContent>
         <CardFooter className="flex-col gap-2">
           <Button type="submit" size="lg" className="w-full" disabled={isBusy}>

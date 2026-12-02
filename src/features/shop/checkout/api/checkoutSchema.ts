@@ -42,6 +42,10 @@ export const checkoutQuoteSchema = z.object({
     }),
   ),
   shipping: z.object({ id: z.enum(SHIPPING_METHODS), name: z.string(), price: z.number() }),
+  discount: z.number(),
+  // The code as Stripe spells it, only when it worked. promoError says why it didn't.
+  promoCode: z.string().nullable(),
+  promoError: z.string().nullable(),
   total: z.number(),
 })
 

@@ -6,6 +6,7 @@ import {
   CLIENT_URL,
   DOCS_PATH,
   CURRENCY,
+  PROMO_INVALID,
   FREE_SHIPPING_FROM,
   PORT,
   SHIPPING,
@@ -47,7 +48,11 @@ const checkoutInputSchema = z.object({
     .array(z.object({ id: z.number().int(), quantity: z.number().int().positive() }))
     .min(1, 'Your cart is empty'),
   shippingMethod: z.enum(SHIPPING_METHODS).default('standard'),
+  // '' = no code.
+  promoCode: z.string().trim().default(''),
 })
+
+type CheckoutInput = z.infer<typeof checkoutInputSchema>
 
 // new Stripe('') throws, so without a key the shop still runs and only the checkout routes answer with an error.
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null
@@ -84,7 +89,7 @@ function shippingRate({ name, price, days }: (typeof SHIPPING)[keyof typeof SHIP
 }
 
 // The ids stay the same when Free replaces Standard, so the shopper's choice survives crossing the limit.
-// The free limit uses our prices before any promo code. Subtotal in cents.
+// Subtotal in cents, after any discount.
 // satisfies: TypeScript complains if a method in SHIPPING_METHODS has no option here.
 function shippingOptions(subtotal: number) {
   return {
@@ -95,7 +100,7 @@ function shippingOptions(subtotal: number) {
 
 // Shared by the quote and the payment, so both check the cart the same way. Prices come from our own array.
 // A thrown error with a status goes to the error handler at the bottom (Express 5).
-function priceCart(items: z.infer<typeof checkoutInputSchema>['items']) {
+function priceCart(items: CheckoutInput['items']) {
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = []
   let subtotal = 0
   for (const { id, quantity } of items) {
@@ -119,6 +124,38 @@ function priceCart(items: z.infer<typeof checkoutInputSchema>['items']) {
   return { lineItems, subtotal }
 }
 
+// Promotion codes are made in the Stripe Dashboard, so we ask Stripe. null = no such active code.
+// The discount is in cents, on the items only (Stripe doesn't discount shipping).
+async function findPromotion(code: string, subtotal: number) {
+  if (!stripe) throw Object.assign(new Error(STRIPE_MISSING), { status: 500 })
+
+  // code is case-insensitive in Stripe. expand: the promotion code only has its coupon's id; we need its amounts.
+  const { data } = await stripe.promotionCodes.list({ code, active: true, limit: 1, expand: ['data.promotion.coupon'] })
+  const promotion = data[0]
+  const coupon = promotion?.promotion.coupon
+  if (!promotion || typeof coupon !== 'object' || !coupon?.valid) return null
+
+  if (coupon.percent_off) {
+    return { id: promotion.id, code: promotion.code, discount: Math.round((subtotal * coupon.percent_off) / 100) }
+  }
+  // A fixed amount must be in our currency, and can't take off more than the items cost.
+  if (coupon.amount_off && coupon.currency === CURRENCY) {
+    return { id: promotion.id, code: promotion.code, discount: Math.min(coupon.amount_off, subtotal) }
+  }
+  return null
+}
+
+// The whole bill, shared by the quote and the payment. Amounts in cents.
+async function priceOrder({ items, shippingMethod, promoCode }: CheckoutInput) {
+  const { lineItems, subtotal } = priceCart(items)
+  const promo = promoCode ? await findPromotion(promoCode, subtotal) : null
+  const discount = promo?.discount ?? 0
+  // Free shipping is checked after the discount: a $320 cart with 10% off ($288) pays for shipping.
+  const options = shippingOptions(subtotal - discount)
+  const shipping = options[shippingMethod]
+  return { lineItems, subtotal, promo, discount, options, shipping, total: subtotal - discount + shipping.price }
+}
+
 function findIndex(id: string) {
   return products.findIndex((product) => product.id === Number(id))
 }
@@ -133,7 +170,19 @@ app.use((_req, _res, next) => setTimeout(next, 500))
 app.get('/api/products', (req, res) => {
   const limit = Number(req.query.limit) || 20
   const skip = Number(req.query.skip) || 0
-  res.json({ products: products.slice(skip, skip + limit), total: products.length, skip, limit })
+  const category = typeof req.query.category === 'string' ? req.query.category : ''
+  // Filter first, then cut the page: `total` must count only this category, or infinite scroll never stops.
+  const matching = category ? products.filter((product) => product.category === category) : products
+  res.json({ products: matching.slice(skip, skip + limit), total: matching.length, skip, limit })
+})
+
+// Built from the products, so a category made in the admin appears too. Biggest first, then A–Z.
+app.get('/api/categories', (_req, res) => {
+  const counts = new Map<string, number>()
+  for (const { category } of products) counts.set(category, (counts.get(category) ?? 0) + 1)
+  const categories = [...counts].map(([slug, count]) => ({ slug, count }))
+  categories.sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug))
+  res.json(categories)
 })
 
 app.get('/api/products/:id', (req, res) => {
@@ -205,14 +254,14 @@ app.post('/api/cart/check', (req, res) => {
   res.json({ items })
 })
 
-// What the order will cost, worked out from our prices. Nothing is saved and Stripe isn't asked.
-app.post('/api/checkout/quote', (req, res) => {
+// What the order will cost, worked out from our prices. Nothing is saved.
+// A bad promo code doesn't fail the quote: the bill comes back without a discount, plus promoError to show.
+app.post('/api/checkout/quote', async (req, res) => {
   const result = checkoutInputSchema.safeParse(req.body)
   if (!result.success) return res.status(400).json({ message: z.prettifyError(result.error) })
 
-  const { subtotal } = priceCart(result.data.items)
-  const options = shippingOptions(subtotal)
-  const method = result.data.shippingMethod
+  const { shippingMethod, promoCode } = result.data
+  const { subtotal, promo, discount, options, shipping, total } = await priceOrder(result.data)
   res.json({
     subtotal: toDollars(subtotal),
     shippingOptions: SHIPPING_METHODS.map((id) => ({
@@ -221,8 +270,12 @@ app.post('/api/checkout/quote', (req, res) => {
       price: toDollars(options[id].price),
       days: options[id].days,
     })),
-    shipping: { id: method, name: options[method].name, price: toDollars(options[method].price) },
-    total: toDollars(subtotal + options[method].price),
+    shipping: { id: shippingMethod, name: shipping.name, price: toDollars(shipping.price) },
+    discount: toDollars(discount),
+    // Stripe's spelling of the code (WELCOME10, even if typed welcome10).
+    promoCode: promo?.code ?? null,
+    promoError: promoCode && !promo ? PROMO_INVALID : null,
+    total: toDollars(total),
   })
 })
 
@@ -232,15 +285,20 @@ app.post('/api/checkout', async (req, res) => {
   const result = checkoutInputSchema.safeParse(req.body)
   if (!result.success) return res.status(400).json({ message: z.prettifyError(result.error) })
 
-  const { lineItems, subtotal } = priceCart(result.data.items)
+  const { lineItems, promo, shipping } = await priceOrder(result.data)
+  // Checked again: the code may have expired since the quote.
+  if (result.data.promoCode && !promo) return res.status(400).json({ message: PROMO_INVALID })
 
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     line_items: lineItems,
     shipping_address_collection: { allowed_countries: [...SHIPPING_COUNTRIES] },
     // Only the shopper's choice, so Stripe's page charges what our summary showed.
-    shipping_options: [shippingRate(shippingOptions(subtotal)[result.data.shippingMethod])],
-    allow_promotion_codes: true,
+    shipping_options: [shippingRate(shipping)],
+    // The code chosen on our page. Stripe's own promo field is gone: it can't be used together with discounts.
+    discounts: promo ? [{ promotion_code: promo.id }] : undefined,
+    // Charge only in USD, the currency our summary shows. Otherwise Stripe offers the shopper's local currency + a fee.
+    adaptive_pricing: { enabled: false },
     // Stripe fills in {CHECKOUT_SESSION_ID} itself, so the success page knows which payment to check.
     success_url: `${CLIENT_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${CLIENT_URL}/cart`,

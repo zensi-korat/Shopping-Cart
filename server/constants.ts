@@ -8,7 +8,7 @@ export const CLIENT_URL = 'http://localhost:5173'
 export const CURRENCY = 'usd'
 // Countries the shopper can pick for the delivery address on Stripe's page (ISO country codes).
 export const SHIPPING_COUNTRIES = ['US', 'CA', 'GB', 'IN'] as const
-// From this cart total in dollars (counted before promo codes), Standard shipping is free.
+// From this cart total in dollars (counted after the promo code's discount), Standard shipping is free.
 export const FREE_SHIPPING_FROM = 300
 // What the shopper can choose. Above FREE_SHIPPING_FROM, 'standard' costs nothing (SHIPPING.free).
 export const SHIPPING_METHODS = ['standard', 'express'] as const
@@ -18,3 +18,5 @@ export const SHIPPING = {
   free: { name: 'Free shipping', price: 0, days: [5, 7] },
   express: { name: 'Express shipping', price: 1499, days: [1, 2] },
 } as const
+// Shown under the promo field, and sent with a 400 when paying with a code that stopped working.
+export const PROMO_INVALID = "This promo code isn't valid or has expired"

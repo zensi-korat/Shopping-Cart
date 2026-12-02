@@ -3,10 +3,12 @@ import { PRODUCTS_PAGE_SIZE } from '@/constants/products'
 import { QUERY_KEYS } from '@/constants/queryKeys'
 import { getProducts } from '../api/productsApi'
 
-export function useProducts() {
+// null = every product.
+export function useProducts(category: string | null = null) {
   return useInfiniteQuery({
-    queryKey: QUERY_KEYS.products.list,
-    queryFn: ({ pageParam, signal }) => getProducts({ skip: pageParam, limit: PRODUCTS_PAGE_SIZE }, signal),
+    queryKey: QUERY_KEYS.products.list(category),
+    queryFn: ({ pageParam, signal }) =>
+      getProducts({ skip: pageParam, limit: PRODUCTS_PAGE_SIZE, category: category ?? undefined }, signal),
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {
       const nextSkip = lastPage.skip + lastPage.limit

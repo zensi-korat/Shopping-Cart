@@ -14,13 +14,13 @@ export function useUpdateStock() {
     mutationFn: ({ id, stock }: { id: number; stock: number }) => patchProduct(id, { stock }),
     onMutate: async ({ id, stock }) => {
       // A refetch that is already running would overwrite our change with the old value.
-      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.products.list })
-      const previous = queryClient.getQueryData<ProductList>(QUERY_KEYS.products.list)
-      queryClient.setQueryData<ProductList>(QUERY_KEYS.products.list, (old) => old && setStockInList(old, id, stock))
+      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.products.list() })
+      const previous = queryClient.getQueryData<ProductList>(QUERY_KEYS.products.list())
+      queryClient.setQueryData<ProductList>(QUERY_KEYS.products.list(), (old) => old && setStockInList(old, id, stock))
       return { previous }
     },
     onError: (_error, _variables, context) => {
-      queryClient.setQueryData(QUERY_KEYS.products.list, context?.previous)
+      queryClient.setQueryData(QUERY_KEYS.products.list(), context?.previous)
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.products.all }),
   })
